@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ヨットゲーム</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 20px;
+            background-color: #f0f8ff;
+            color: #333;
+        }
+        #game-container {
+            display: flex;
+            gap: 40px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        #main-panel {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            width: 320px;
+        }
+        h1, h2 {
+            text-align: center;
+            color: #005f73;
+        }
+        #dice-container {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+        }
+        .dice {
+            width: 50px;
+            height: 50px;
+            border: 2px solid #005f73;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.2s ease;
+        }
+        .dice.held {
+            background-color: #94d2bd;
+            border-color: #0a9396;
+            transform: scale(0.95);
+        }
+
+
+        #controls {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        #roll-button {
+            padding: 12px 25px;
+            font-size: 18px;
+            background-color: #ee9b00;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+        #roll-button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        #roll-button:hover:enabled {
+            background-color: #ca6702;
+        }
+        #game-info {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 15px;
+            font-size: 16px;
+        }
+        #scoreboard {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            width: 300px;
+        }
+        #scoreboard table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        #scoreboard th, #scoreboard td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        #scoreboard th {
+            background-color: #e9d8a6;
+        }
+        #scoreboard .score-btn {
+            cursor: pointer;
+            font-weight: bold;
+            color: #0077b6;
+        }
+        #scoreboard .score-btn:hover {
+            text-decoration: underline;
+        }
+        #scoreboard .score-btn.disabled {
+            color: #333;
+            cursor: not-allowed;
+            text-decoration: none;
+        }
+        #scoreboard .total-score td {
+            font-weight: bold;
+            background-color: #e9d8a6;
+        }
+        #new-game-button {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            font-size: 18px;
+            margin-top: 20px;
+            background-color: #ae2012;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="main-panel">
+        <h1>ヨットゲーム</h1>
+        <div id="dice-container">
+            <div class="dice" id="dice-0">?</div>
+            <div class="dice" id="dice-1">?</div>
+            <div class="dice" id="dice-2">?</div>
+            <div class="dice" id="dice-3">?</div>
+            <div class="dice" id="dice-4">?</div>
+        </div>
+        <div id="controls">
+            <button id="roll-button">サイコロを振る</button>
+            <div id="game-info">
+                <span id="rolls-left">残り: 3回</span>
+                <span id="turn">ターン: 1/12</span>
+            </div>
+        </div>
+         <div id="message-area" style="text-align: center; color: #d00000; font-weight: bold; height: 20px;"></div>
+    </div>
+
+    <div id="scoreboard">
+        <h2>スコアボード</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>役</th>
+                    <th>得点</th>
+                </tr>
+            </thead>
+            <tbody id="scores-body">
+                <!-- JavaScriptで生成 -->
+            </tbody>
+            <tfoot>
+                <tr class="total-score">
+                    <td>合計</td>
+                    <td id="total-score">0</td>
+                </tr>
+            </tfoot>
+        </table>
+         <button id="new-game-button">新しいゲーム</button>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const CATEGORIES = {
+        'ones': '1の目',
+        'twos': '2の目',
+        'threes': '3の目',
+        'fours': '4の目',
+        'fives': '5の目',
+        'sixes': '6の目',
+        'choice': 'チョイス',
+        'four_of_a_kind': '4オブアカインド',
+        'full_house': 'フルハウス',
+        'small_straight': 'Sストレート',
+        'large_straight': 'Lストレート',
+        'yacht': 'ヨット'
+    };
+    const NUM_DICE = 5;
+    const NUM_TURNS = Object.keys(CATEGORIES).length;
+
+    let dice = [1, 1, 1, 1, 1];
+    let held = [false, false, false, false, false];
+    let rollsLeft = 3;
+    let turn = 1;
+    let scores = {};
+    let potentialScores = {};
+
+    const diceElements = Array.from({ length: NUM_DICE }, (_, i) => document.getElementById(`dice-${i}`));
+    const rollButton = document.getElementById('roll-button');
+    const rollsLeftElement = document.getElementById('rolls-left');
+    const turnElement = document.getElementById('turn');
+    const scoresBody = document.getElementById('scores-body');
+    const totalScoreElement = document.getElementById('total-score');
+    const newGameButton = document.getElementById('new-game-button');
+    const messageArea = document.getElementById('message-area');
+
+
+    function initializeGame() {
+        dice = [0, 0, 0, 0, 0];
+        held = [false, false, false, false, false];
+        rollsLeft = 3;
+        turn = 1;
+        scores = {};
+        Object.keys(CATEGORIES).forEach(key => scores[key] = null);
+        
+        renderScoreboard();
+        updateDisplay();
+        rollButton.disabled = false;
+        messageArea.textContent = '「サイコロを振る」で開始';
+    }
+
+    function renderScoreboard() {
+        scoresBody.innerHTML = '';
+        for (const key in CATEGORIES) {
+            const row = scoresBody.insertRow();
+            const nameCell = row.insertCell();
+            const scoreCell = row.insertCell();
+
+            nameCell.textContent = CATEGORIES[key];
+            scoreCell.id = `score-${key}`;
+            scoreCell.textContent = '-';
+
+            if (scores[key] === null) {
+                scoreCell.classList.add('score-btn');
+                scoreCell.onclick = () => selectScore(key);
+            }
+
+            if (key === 'sixes') {
+                let upperRow = scoresBody.insertRow();
+                upperRow.insertCell().textContent = 'アッパー合計';
+                let upperCell = upperRow.insertCell();
+                upperCell.id = 'upper-score';
+                upperCell.style.fontWeight = 'bold';
+                upperRow.style.backgroundColor = '#fefae0';
+
+                let bonusRow = scoresBody.insertRow();
+                bonusRow.insertCell().textContent = 'ボーナス';
+                let bonusCell = bonusRow.insertCell();
+                bonusCell.id = 'bonus-score';
+                bonusCell.style.fontWeight = 'bold';
+                bonusRow.style.backgroundColor = '#fefae0';
+            }
+        }
+    }
+
+    function rollDice() {
+        if (rollsLeft === 0) return;
+        
+        messageArea.textContent = '';
+        rollsLeft--;
+        for (let i = 0; i < NUM_DICE; i++) {
+            if (!held[i]) {
+                dice[i] = Math.floor(Math.random() * 6) + 1;
+            }
+        }
+
+        calculatePotentialScores();
+        updateDisplay();
+    }
+
+    function toggleHold(index) {
+        if (rollsLeft === 3) {
+            messageArea.textContent = 'まだサイコロを振っていません';
+            return;
+        }
+        held[index] = !held[index];
+        updateDisplay();
+    }
+    
+    function calculatePotentialScores() {
+        potentialScores = {};
+        const counts = [0, 0, 0, 0, 0, 0];
+        let sum = 0;
+        dice.forEach(d => {
+            if (d > 0) counts[d - 1]++;
+            sum += d;
+        });
+
+        for (let i = 0; i < 6; i++) {
+            potentialScores[`ones`] = counts[0] * 1;
+            potentialScores[`twos`] = counts[1] * 2;
+            potentialScores[`threes`] = counts[2] * 3;
+            potentialScores[`fours`] = counts[3] * 4;
+            potentialScores[`fives`] = counts[4] * 5;
+            potentialScores[`sixes`] = counts[5] * 6;
+        }
+        
+        potentialScores['choice'] = sum;
+        
+        let hasFour = false, hasThree = false, hasTwo = false, hasFive = false;
+        counts.forEach(count => {
+            if (count >= 5) hasFive = true;
+            if (count >= 4) hasFour = true;
+            if (count >= 3) hasThree = true;
+            if (count >= 2) hasTwo = true;
+        });
+        
+        potentialScores['yacht'] = hasFive ? 50 : 0;
+        potentialScores['four_of_a_kind'] = hasFour ? sum : 0;
+        potentialScores['full_house'] = hasThree && hasTwo ? sum : 0;
+
+        const sortedUniqueDice = [...new Set(dice)].sort((a,b) => a-b);
+        let straightCount = 0;
+        let maxStraight = 0;
+        for (let i = 0; i < sortedUniqueDice.length - 1; i++) {
+            if (sortedUniqueDice[i+1] === sortedUniqueDice[i] + 1) {
+                straightCount++;
+            } else {
+                straightCount = 0;
+            }
+            if(straightCount > maxStraight) maxStraight = straightCount;
+        }
+        maxStraight++; // count of dice in a sequence
+        
+        potentialScores['small_straight'] = maxStraight >= 4 ? 15 : 0;
+        potentialScores['large_straight'] = maxStraight >= 5 ? 30 : 0;
+    }
+
+
+    function selectScore(category) {
+        if (scores[category] !== null || rollsLeft === 3) {
+            messageArea.textContent = rollsLeft === 3 ? 'まずサイコロを振ってください' : 'その役は既に選択済みです';
+            return;
+        }
+        
+        scores[category] = potentialScores[category] || 0;
+        
+        nextTurn();
+    }
+
+    function nextTurn() {
+        turn++;
+        rollsLeft = 3;
+        held.fill(false);
+        
+        if (turn > NUM_TURNS) {
+            endGame();
+        } else {
+           dice.fill(0); // Reset dice for next turn visual
+           updateDisplay();
+           messageArea.textContent = `ターン ${turn}。サイコロを振ってください。`;
+        }
+    }
+    
+    function endGame() {
+        rollButton.disabled = true;
+        updateDisplay();
+        messageArea.textContent = `ゲーム終了！最終スコア: ${totalScoreElement.textContent}`;
+    }
+
+    function updateDisplay() {
+        // Dice
+        for (let i = 0; i < NUM_DICE; i++) {
+            diceElements[i].textContent = dice[i] > 0 ? dice[i] : '?';
+            diceElements[i].classList.toggle('held', held[i]);
+        }
+        
+        // Info
+        rollsLeftElement.textContent = `残り: ${rollsLeft}回`;
+        turnElement.textContent = `ターン: ${Math.min(turn, NUM_TURNS)}/${NUM_TURNS}`;
+        
+        // Buttons
+        rollButton.disabled = (rollsLeft === 0 || turn > NUM_TURNS);
+        
+        // Scores
+        let totalScore = 0;
+        let upperScore = 0;
+        const upperKeys = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'];
+
+        for (const key in CATEGORIES) {
+            const scoreCell = document.getElementById(`score-${key}`);
+            if (scores[key] !== null) {
+                scoreCell.textContent = scores[key];
+                scoreCell.classList.remove('score-btn');
+                scoreCell.classList.add('disabled');
+                scoreCell.onclick = null;
+                totalScore += scores[key];
+                if (upperKeys.includes(key)) {
+                    upperScore += scores[key];
+                }
+            } else if(rollsLeft < 3) {
+                 scoreCell.textContent = `${potentialScores[key] || 0} (?)`;
+            } else {
+                scoreCell.textContent = '-';
+            }
+        }
+
+        const bonus = upperScore >= 63 ? 35 : 0;
+        totalScore += bonus;
+
+        document.getElementById('upper-score').textContent = upperScore;
+        document.getElementById('bonus-score').textContent = `${upperScore} / 63`;
+        totalScoreElement.textContent = totalScore;
+    }
+
+    // Event Listeners
+    rollButton.addEventListener('click', rollDice);
+    newGameButton.addEventListener('click', initializeGame);
+    diceElements.forEach((die, index) => {
+        die.addEventListener('click', () => toggleHold(index));
+    });
+
+    // Initial setup
+    initializeGame();
+});
+</script>
+
+</body>
+</html>
